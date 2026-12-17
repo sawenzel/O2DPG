@@ -65,6 +65,7 @@ TOPWORKDIR=""
         echo "PRODUCTION_TAG: $PRODUCTION_TAG"
         echo "ANCHOR_PRODUCTION: $ANCHOR_PRODUCTION"
         echo "ANCHORYEAR: $ANCHORYEAR"
+        echo "CCDB_NOT_AFTER: $CCDB_NOT_AFTER"
         echo "SIM_OPTIONS: $SIM_OPTIONS"
         echo "--------------------------------"
 

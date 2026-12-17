@@ -30,6 +30,8 @@ export ALIEN_JDL_LPMPRODUCTIONTAG=%{PRODUCTION_TAG}
 export ALIEN_JDL_LPMANCHORPRODUCTION=%{ANCHOR_PRODUCTION}
 export ALIEN_JDL_LPMANCHORYEAR=%{ANCHORYEAR}
 export ALIEN_JDL_O2DPG_ASYNC_RECO_TAG="%{SOFTWARETAG_ASYNC}"
+# CCDB as seen by the async pass (time machine); empty means latest objects
+export ALIEN_JDL_CCDB_CONDITION_NOT_AFTER="%{CCDB_NOT_AFTER}"
 
 # get custom O2DPG for 2tag treatment (could be used to test different O2DPG branches)
 # git clone https://github.com/AliceO2Group/O2DPG O2DPG
