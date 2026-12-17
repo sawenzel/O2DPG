@@ -129,6 +129,69 @@ class TestPin(unittest.TestCase):
     self.assertEqual(pins, {"TPC/Calib/VDriftTgl": ANCHOR, "EMC/Config/SimParam": MC})
 
 
+# task labels as o2dpg_sim_workflow.py writes them into the list
+LABELS = {"sgnsim": ["GEANT"], "restdigi": ["DIGI", "SMALLDIGI"], "tpcdigi": ["DIGI"], "tpcreco": ["RECO"],
+          "tpcclusterpart0": ["RECO"], "aod": ["AOD"], "grpcreate": [], "geomprefetch": [], "ITSTrackSimTaskQC": ["QC"]}
+
+
+def auto_plan(consumers, mc=MC, allowlist=(), labels=LABELS):
+  data = {"objects": [{"path": "A/B/C", "pin": "auto", "consumers": consumers}], "task_labels": labels}
+  return pf.make_plan(data, RUN, set(), {}, ANCHOR, mc, list(allowlist), now=NOW)[0]
+
+
+class TestAutoPin(unittest.TestCase):
+
+  def test_read_only_before_reco_is_unpinned(self):
+    e = auto_plan(["restdigi", "tpcdigi", "sgnsim"])
+    self.assertEqual((e["pin"], e["not_after"]), ("none", MC))
+
+  def test_read_by_reco_is_anchored(self):
+    e = auto_plan(["tpcdigi", "tpcreco"])
+    self.assertEqual((e["pin"], e["not_after"]), ("anchor", ANCHOR))
+
+  def test_setup_task_without_label_is_anchored(self):
+    for reader in ("grpcreate", "geomprefetch"):
+      self.assertEqual(auto_plan(["restdigi", reader])["pin"], "anchor")
+
+  def test_unknown_reader_or_none_is_anchored(self):
+    self.assertEqual(auto_plan(["restdigi", "timestampsampling"])["pin"], "anchor")
+    self.assertEqual(auto_plan([])["pin"], "anchor")
+
+  def test_qc_readers_do_not_count(self):
+    self.assertEqual(auto_plan(["restdigi", "ITSTrackSimTaskQC_local"])["pin"], "none")
+    self.assertEqual(auto_plan(["ITSTrackSimTaskQC_local"])["pin"], "anchor")
+
+  def test_reader_with_timeframe_suffix(self):
+    self.assertEqual(auto_plan(["tpcdigi_3"])["pin"], "none")
+    self.assertEqual(auto_plan(["tpcclusterpart0"])["pin"], "anchor")
+
+  def test_allow_listed_is_unpinned_even_when_reco_reads(self):
+    self.assertEqual(auto_plan(["tpcreco"], allowlist=["A/*"])["pin"], "none")
+
+  def test_no_mc_snapshot_time_is_anchored(self):
+    e = auto_plan(["restdigi"], mc=None)
+    self.assertEqual(e["pin"], "anchor")
+    self.assertIn("mc_not_after", e["notes"][0])
+
+  def test_without_labels_everything_is_anchored(self):
+    self.assertEqual(auto_plan(["restdigi"], labels={})["pin"], "anchor")
+
+  def test_merge_anchor_beats_auto_beats_none(self):
+    data = {"objects": [{"path": "A/B/C", "pin": "none", "consumers": ["restdigi"]},
+                        {"path": "A/B/C", "pin": "auto", "consumers": ["tpcreco"]},
+                        {"path": "D/E/F", "pin": "auto", "consumers": ["restdigi"]},
+                        {"path": "D/E/F", "pin": "anchor", "consumers": ["restdigi"]}],
+            "task_labels": LABELS}
+    pins = {e["path"]: e["pin"] for e in pf.make_plan(data, RUN, set(), {}, ANCHOR, MC, ["A/*"], now=NOW)}
+    self.assertEqual(pins, {"A/B/C": "none", "D/E/F": "anchor"})
+
+  def test_list_with_auto_and_labels_loads(self):
+    data = pf.load_list(write_list([{"path": "A/B/C", "pin": "auto"}], task_labels={"tpcdigi": ["DIGI"]}))
+    self.assertEqual(data["objects"][0]["pin"], "auto")
+    with self.assertRaises(ValueError):
+      pf.load_list(write_list([{"path": "A/B/C", "pin": "auto"}], task_labels={"tpcdigi": "DIGI"}))
+
+
 class TestTime(unittest.TestCase):
 
   def test_job_now_and_fixed(self):

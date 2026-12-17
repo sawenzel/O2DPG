@@ -13,6 +13,10 @@ Each object is downloaded once, at the job's timestamp, or at the time given by 
  - pin "none":   created not after the MC snapshot time of the production: the list's "mc_not_after", which
                  ALIEN_JDL_CCDB_MC_NOT_AFTER overrides. Only paths on the allow-list may use "none"; any other
                  entry, and every "none" entry when there is no MC snapshot time, is fetched with "anchor".
+ - pin "auto":   "none" when the path is on the allow-list or when every task that reads it comes before the
+                 reconstruction (labels GEN, GEANT or DIGI; QC readers do not count), else "anchor". The workflow
+                 writes the labels of its tasks into the list as "task_labels"; a reader it does not know, and an
+                 entry without readers, get "anchor".
 "now" is the MC snapshot time when there is one, else the current time.
 
 The workflow adds the entries it knows itself ("source": "workflow"), such as the TPC loopers models. They
@@ -39,7 +43,7 @@ import time
 LIST_VERSION = 1
 # the default of --condition-not-after in o2dpg_sim_workflow.py, which means "no pin"
 NO_PIN = 3385078236000
-PINS = ("anchor", "none")
+PINS = ("anchor", "none", "auto")
 TIMES = ("job", "now")
 # the host the TPC loopers generator and the tpcdigi RunInfoV2 download use, whatever ALICEO2_CCDB_HOST says
 FIXED_HOST = "http://alice-ccdb.cern.ch"
@@ -58,6 +62,10 @@ LHC_ORBIT_MS = 3564 * 10 * 1.e3 / 400.789e6
 RECO_LABELS = ("RECO", "AOD", "CALIB")
 # tasks without such a label whose reads also shape the reconstruction
 RECO_TASKS = ("geomprefetch",)
+# task labels of the steps before the reconstruction; objects read only by them take pin "auto" as "none"
+PRE_RECO_LABELS = ("GEN", "GEANT", "DIGI")
+# the merged pin of one cache path: the first of these that any of its entries has
+PIN_ORDER = ("anchor", "auto", "none")
 
 
 def workflow_local_paths(with_parallel_world, its_ideal):
@@ -94,6 +102,9 @@ def load_list(filename):
     t = o.get("time", "job")
     if t not in TIMES and not (isinstance(t, int) and not isinstance(t, bool) and t > 0):
       raise ValueError(f"CCDB prefetch list {filename}: object {o['path']} has time {t!r}, expected one of {TIMES} or a timestamp")
+  labels = data.get("task_labels", {})
+  if not isinstance(labels, dict) or not all(isinstance(v, list) for v in labels.values()):
+    raise ValueError(f"CCDB prefetch list {filename} has task_labels that are not a map of task names to label lists")
   mc = data.get("mc_not_after")
   if mc is not None and not (isinstance(mc, int) and not isinstance(mc, bool) and mc > 0):
     raise ValueError(f"CCDB prefetch list {filename} has mc_not_after {mc!r}, expected a timestamp in ms")
@@ -198,10 +209,37 @@ def not_after_for(pin, anchor_not_after, mc_not_after):
   return int(mc_not_after) if mc_not_after else None
 
 
-def effective_pin(entry, allowlist, mc_not_after):
+def task_labels_of(consumer, task_labels):
+  """The labels of a reader by its task name, with or without the timeframe suffix; None when unknown."""
+  for name in (consumer, re.sub(r"_\d+$", "", consumer)):
+    if name in task_labels:
+      return task_labels[name]
+  return None
+
+
+def pre_reco_only(consumers, task_labels):
+  """True when the readers, QC aside, are known tasks that all come before the reconstruction."""
+  readers = [c for c in consumers if "QC" not in c]
+  if not readers:
+    return False
+  for c in readers:
+    labels = task_labels_of(c, task_labels)
+    if labels is None or c in RECO_TASKS or any(l in RECO_LABELS for l in labels) \
+       or not any(l in PRE_RECO_LABELS for l in labels):
+      return False
+  return True
+
+
+def effective_pin(entry, allowlist, mc_not_after, task_labels=None):
   """The pin a list entry is fetched with, and a note when it differs from the list's pin."""
-  if entry["pin"] != "none" or entry["source"] == "workflow":
+  if entry["source"] == "workflow" or entry["pin"] == "anchor":
     return entry["pin"], None
+  if entry["pin"] == "auto":
+    if not (allowed_unpinned(entry["path"], allowlist) or pre_reco_only(entry["consumers"], task_labels or {})):
+      return "anchor", None
+    if not mc_not_after:
+      return "anchor", "pin auto gives anchor: no MC snapshot time (mc_not_after)"
+    return "none", None
   if not allowed_unpinned(entry["path"], allowlist):
     return "anchor", "pin none overridden: path not on the allow-list"
   if not mc_not_after:
@@ -231,8 +269,8 @@ def make_plan(data, run, local_paths, remaps, anchor_not_after, mc_not_after, al
     # the cache holds one file per path: merge, keeping the metadata and the reconstruction pin
     if metadata and not entry["metadata"]:
       entry["metadata"] = metadata
-    if o["pin"] == "anchor" and entry["pin"] != "anchor":
-      entry["pin"] = "anchor"
+    if PIN_ORDER.index(o["pin"]) < PIN_ORDER.index(entry["pin"]):
+      entry["pin"] = o["pin"]
     entry["notes"] += notes
     entry["consumers"] += [c for c in o.get("consumers", []) if c not in entry["consumers"]]
 
@@ -240,7 +278,7 @@ def make_plan(data, run, local_paths, remaps, anchor_not_after, mc_not_after, al
     now = int(time.time() * 1000)
   plan = []
   for path, entry in merged.items():
-    entry["pin"], note = effective_pin(entry, allowlist, mc_not_after)
+    entry["pin"], note = effective_pin(entry, allowlist, mc_not_after, data.get("task_labels"))
     if note:
       entry["notes"].append(note)
     entry["not_after"] = not_after_for(entry["pin"], anchor_not_after, mc_not_after)

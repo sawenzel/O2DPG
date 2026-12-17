@@ -2413,6 +2413,10 @@ if args.ccdb_prefetch:
    task_labels = {re.sub(r'_\d+$', '', t['name']): t['labels'] for t in workflow['stages']}
    for path, readers in pin_label_conflicts(ccdb_prefetch_list, task_labels, load_allowlist(DEFAULT_ALLOWLIST)):
       print(f"WARNING: CCDB prefetch allow-list keeps pin 'none' for {path}, which reconstruction reads: {', '.join(readers)}")
+   # the labels decide pin "auto" in the prefetch
+   ccdb_prefetch_list['task_labels'] = task_labels
+   with open('ccdbprefetch_list.json', 'w') as f:
+      json.dump(ccdb_prefetch_list, f, indent=1)
 
 # adjust for alternate (RECO) software environments
 adjust_RECO_environment(workflow, args.alternative_reco_software)
