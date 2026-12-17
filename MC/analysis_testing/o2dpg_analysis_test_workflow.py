@@ -264,7 +264,7 @@ def add_analysis_tasks(workflow, input_aod="./AO2D.root", output_dir="./Analysis
 
         # put together, add AOD and timeout if requested
         analysis_pipe_assembled = ' | '.join(analysis_pipe_assembled)
-        analysis_pipe_assembled += f' --aod-file {input_aod} --shm-segment-size 3000000000 --readers 1 --aod-memory-rate-limit 500000000'
+        analysis_pipe_assembled += f' --aod-file {input_aod} --shm-segment-size 8000000000 --readers 1 --aod-memory-rate-limit 500000000'
         if timeout is not None:
             analysis_pipe_assembled += f' --time-limit {timeout}'
         extraarguments = "-b"
