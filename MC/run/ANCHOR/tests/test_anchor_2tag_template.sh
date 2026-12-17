@@ -30,7 +30,7 @@ export ALIEN_JDL_LPMPRODUCTIONTAG=%{PRODUCTION_TAG}
 export ALIEN_JDL_LPMANCHORPRODUCTION=%{ANCHOR_PRODUCTION}
 export ALIEN_JDL_LPMANCHORYEAR=%{ANCHORYEAR}
 export ALIEN_JDL_O2DPG_ASYNC_RECO_TAG="%{SOFTWARETAG_ASYNC}"
-# CCDB as seen by the async pass (time machine); empty means latest objects
+# anchor pin: CCDB as the async pass saw it; empty means latest objects
 export ALIEN_JDL_CCDB_CONDITION_NOT_AFTER="%{CCDB_NOT_AFTER}"
 
 # get custom O2DPG for 2tag treatment (could be used to test different O2DPG branches)
@@ -69,6 +69,11 @@ if [ "${O2DPG_CUSTOM_REPO}" ]; then
 else
   echo "Using O2DPG from released software tag ${O2DPG_ROOT}"
 fi
+
+# download the CCDB objects at the start: those read by reconstruction with the anchor pin,
+# those read only before it at the time the test was submitted
+export ALIEN_O2DPG_CCDB_PREFETCH=${O2DPG_ROOT}/MC/run/ANCHOR/tests/ccdb_prefetch_2tag.json
+export ALIEN_JDL_CCDB_MC_NOT_AFTER="%{CCDB_MC_NOT_AFTER}"
 
 # execute MC
 ${O2DPG_ROOT}/MC/run/ANCHOR/anchorMC.sh

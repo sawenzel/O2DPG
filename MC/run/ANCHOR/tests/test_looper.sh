@@ -48,6 +48,8 @@ TOPWORKDIR=""
 
     count=1  # Counter for output files
     datestring=$(date +"%Y%m%d_%H%M%S")
+    # one MC snapshot time for the CCDB prefetch of all cases
+    CCDB_MC_NOT_AFTER=$(( $(date +%s) * 1000 ))
     while IFS=',' read -r -a values; do
         # Assign each value to its corresponding variable
         for i in "${!headers[@]}"; do
@@ -80,6 +82,7 @@ TOPWORKDIR=""
         for var in "${headers[@]}"; do
             sed -i "s|%{$var}|${!var}|g" "$OUTPUT_FILE_FINAL"
         done
+        sed -i "s|%{CCDB_MC_NOT_AFTER}|${CCDB_MC_NOT_AFTER}|g" "$OUTPUT_FILE_FINAL"
         # put the require spec
         sed -i "s/%{JDL_REQUIREMENT}/${REQUIRE_STRING}/g" "$OUTPUT_FILE_FINAL"
 
