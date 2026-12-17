@@ -264,6 +264,7 @@ staggMFT = ''
 #
 # * Force simpler TPC digitization of if TPC reco does not have the mc-time-gain option or remap to a different CCDB object if we are anchored to 2023:
 tpcreco_mctimegain = option_if_available('o2-tpc-reco-workflow', '--tpc-mc-time-gain', envfile=async_envfile)
+tpcMCTimeGainRemap = False
 if tpcreco_mctimegain == '':
    # TODO: Upload all MC time gain objects to TestReco and remove year dependence
    year = environ.get('ALIEN_JDL_LPMANCHORYEAR') if environ.get('ALIEN_JDL_LPMANCHORYEAR') is not None else environ.get('ANCHORYEAR')
@@ -274,6 +275,7 @@ if tpcreco_mctimegain == '':
       environ['ALIEN_JDL_REMAPPINGS'] = (ccdbRemap + ';' + extra) if ccdbRemap else extra
       # Keep the cached variable in sync, since getDPL_global_options uses it
       ccdbRemap = environ.get('ALIEN_JDL_REMAPPINGS')
+      tpcMCTimeGainRemap = True
    else:
       # this was communicated by Jens Wiechula@TPC; avoids dEdX issue https://its.cern.ch/jira/browse/O2-5486 for the 2tag mechanism
       print ("TPC reco does not support --tpc-mc-time-gain. Adjusting some config for TPC digitization")
@@ -728,7 +730,7 @@ workflow['stages'].append(GEOM_PREFETCH_TASK)
 if args.ccdb_prefetch:
    from o2dpg_ccdb_prefetch import load_list, add_workflow_entries, workflow_entries, workflow_local_paths, LHC_ORBIT_MS
    ccdb_prefetch_list = add_workflow_entries(load_list(args.ccdb_prefetch),
-                                             ccdbPrefetchWorkflowEntries + workflow_entries(args.run, isActive('TPC')))
+                                             ccdbPrefetchWorkflowEntries + workflow_entries(args.run, isActive('TPC'), tpcMCTimeGainRemap))
    with open('ccdbprefetch_list.json', 'w') as f:
       json.dump(ccdb_prefetch_list, f, indent=1)
    CCDB_PREFETCH_TASK = createTask(name='ccdbprefetch', cpu='0')

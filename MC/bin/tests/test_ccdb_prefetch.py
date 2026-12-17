@@ -228,6 +228,14 @@ class TestWorkflowEntries(unittest.TestCase):
     self.assertEqual(paths["TPC/Config/RunInfoV2"]["pin"], "anchor")
     self.assertNotIn("TPC/Config/RunInfoV2", {e["path"] for e in pf.workflow_entries(RUN, with_tpc=False)})
 
+  def test_remapped_mc_time_gain_is_unpinned_from_the_remap_host(self):
+    self.assertNotIn("TPC/Calib/TimeGain", {e["path"] for e in pf.workflow_entries(RUN, with_tpc=True)})
+    entries = pf.workflow_entries(RUN, with_tpc=True, tpc_mc_time_gain_remap=True)
+    remaps = pf.parse_remappings("https://alice-ccdb.cern.ch/TestReco/=TPC/Calib/TimeGain")
+    plan = {e["path"]: e for e in pf.make_plan({"objects": entries}, RUN, set(), remaps, ANCHOR, MC, [], now=NOW)}
+    gain = plan["TPC/Calib/TimeGain"]
+    self.assertEqual((gain["pin"], gain["not_after"], gain["host"]), ("none", MC, "https://alice-ccdb.cern.ch/TestReco/"))
+
   def test_workflow_entry_replaces_list_entry(self):
     data = pf.add_workflow_entries({"objects": [{"path": "TPC/Config/RunInfoV2", "pin": "none"},
                                                 {"path": "A/B/C", "pin": "anchor"}]},

@@ -154,14 +154,19 @@ def loopers_entries(confkeys):
   return entries, ";".join(f"GenTPCLoopers.{k}={v}" for k, v in values.items())
 
 
-def workflow_entries(run, with_tpc):
-  """The other entries the workflow knows from its own downloads and header reads."""
+def workflow_entries(run, with_tpc, tpc_mc_time_gain_remap=False):
+  """
+  The other entries the workflow knows from its own downloads and header reads. With tpc_mc_time_gain_remap, the
+  TPC time gain is the MC object the workflow remaps it to for an older TPC reconstruction, so it is not pinned.
+  """
   # RCT/Info/RunInformation carries its content in headers, read at the run number (getRunDuration)
   entries = [{"path": "RCT/Info/RunInformation", "pin": "anchor", "time": int(run), "headers": True,
               "consumers": ["header reads"], "source": "workflow"}]
   if with_tpc:
     entries.append({"path": "TPC/Config/RunInfoV2", "pin": "anchor", "host": FIXED_HOST, "consumers": ["tpcdigi"],
                     "source": "workflow"})
+  if tpc_mc_time_gain_remap:
+    entries.append({"path": "TPC/Calib/TimeGain", "pin": "none", "consumers": ["tpcreco"], "source": "workflow"})
   return entries
 
 
