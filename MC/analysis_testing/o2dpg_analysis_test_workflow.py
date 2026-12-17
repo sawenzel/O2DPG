@@ -89,6 +89,13 @@ sys.modules[module_name] = o2dpg_analysis_test_utils
 spec.loader.exec_module(o2dpg_analysis_test_utils)
 from o2dpg_analysis_test_utils import *
 
+module_name = "o2dpg_analysis_converters"
+spec = importlib.util.spec_from_file_location(module_name, join(O2DPG_ROOT, "MC", "analysis_testing", "o2dpg_analysis_converters.py"))
+o2dpg_analysis_converters = importlib.util.module_from_spec(spec)
+sys.modules[module_name] = o2dpg_analysis_converters
+spec.loader.exec_module(o2dpg_analysis_converters)
+from o2dpg_analysis_converters import get_converters
+
 
 def create_ana_task(name, cmd, output_dir, *, cpu=1, mem='2000', needs=None, extraarguments="-b", is_mc=False):
     """Quick helper to create analysis task
@@ -139,40 +146,16 @@ def load_analyses(analyses_only=None, include_disabled_analyses=False):
 
 
 def get_additional_workflows(input_aod):
-    additional_workflows = []
+    """Return the converters needed to read input_aod with the current O2Physics (input_aod must exist)"""
+    return get_converters(input_aod)
 
-    # Treat case we have a text file as input. Use the first line in this case
-    if input_aod.endswith(".txt"):
-        if input_aod.startswith("@"):
-            input_aod = input_aod[1:]
-        with open(input_aod) as f:
-            input_aod = f.readline().strip('\n')
 
-    if input_aod.endswith(".root"):
-        from ROOT import TFile
-        if input_aod.startswith("alien://"):
-            from ROOT import TGrid
-            TGrid.Connect("alien")
-        froot = TFile.Open(input_aod, "READ")
-        # Link of tables and converters
-        o2_analysis_converters = {"O2collision_001": "o2-analysis-collision-converter --doNotSwap",
-                                  "O2zdc_001": "o2-analysis-zdc-converter",
-                                  "O2bc_001": "o2-analysis-bc-converter",
-                                  "O2v0_002": "o2-analysis-v0converter",
-                                  "O2trackextra_001": "o2-analysis-tracks-extra-converter",
-                                  "O2ft0corrected": "o2-analysis-ft0-corrected-table"}
-        for i in froot.GetListOfKeys():
-            if "DF_" not in i.GetName():
-                continue
-            df_dir = froot.Get(i.GetName())
-            # print(i)
-            for j in df_dir.GetListOfKeys():
-                # print(j)
-                if j.GetName() in o2_analysis_converters:
-                    o2_analysis_converters.pop(j.GetName())
-        for i in o2_analysis_converters:
-            additional_workflows.append(o2_analysis_converters[i])
-    return additional_workflows
+def converters_at_runtime(pipe, input_aod, configuration):
+    """Wrap an analysis pipe so that the needed converters are determined from the AOD when the task runs"""
+    for c in ('\\', '"', '$', '`'):
+        pipe = pipe.replace(c, '\\' + c)
+    script = "${O2DPG_ROOT}/MC/analysis_testing/o2dpg_analysis_converters.py"
+    return f'eval "$({script} --aod-file {input_aod} --configuration json://{configuration}){pipe}"'
 
 
 def add_analysis_tasks(workflow, input_aod="./AO2D.root", output_dir="./Analysis", *, analyses_only=None, is_mc=True, collision_system=None, needs=None, autoset_converters=False, include_disabled_analyses=False, timeout=None, split_analyses=False):
@@ -199,10 +182,6 @@ def add_analysis_tasks(workflow, input_aod="./AO2D.root", output_dir="./Analysis
     if input_aod.endswith(".txt") and not input_aod.startswith("@"):
         input_aod = f"@{input_aod}"
 
-    additional_workflows = []
-    if autoset_converters:  # This is needed to run with the latest TAG of the O2Physics with the older data
-        additional_workflows = get_additional_workflows(input_aod)
-
     data_or_mc = ANALYSIS_VALID_MC if is_mc else ANALYSIS_VALID_DATA
     collision_system = get_collision_system(collision_system)
 
@@ -213,7 +192,7 @@ def add_analysis_tasks(workflow, input_aod="./AO2D.root", output_dir="./Analysis
     # cpu and mem of each task
     analysis_cpu_mem = []
     # a list of all tasks to be put together
-    merged_analysis_pipe = additional_workflows.copy()
+    merged_analysis_pipe = []
     # cpu and mem of merged analyses
     merged_analysis_cpu_mem = [0, 0]
     # expected output of merged analysis
@@ -288,8 +267,13 @@ def add_analysis_tasks(workflow, input_aod="./AO2D.root", output_dir="./Analysis
         analysis_pipe_assembled += f' --aod-file {input_aod} --shm-segment-size 3000000000 --readers 1 --aod-memory-rate-limit 500000000'
         if timeout is not None:
             analysis_pipe_assembled += f' --time-limit {timeout}'
+        extraarguments = "-b"
+        if autoset_converters:
+            # converters for an older data model are chosen from the AOD when the task runs
+            analysis_pipe_assembled = converters_at_runtime(f"{analysis_pipe_assembled} {extraarguments}", input_aod, configuration)
+            extraarguments = ""
 
-        workflow.append(create_ana_task(analysis_name, analysis_pipe_assembled, output_dir, cpu=analysis_res[0], mem=analysis_res[1], needs=needs, is_mc=is_mc))
+        workflow.append(create_ana_task(analysis_name, analysis_pipe_assembled, output_dir, cpu=analysis_res[0], mem=analysis_res[1], needs=needs, extraarguments=extraarguments, is_mc=is_mc))
 
 
 def add_analysis_qc_upload_tasks(workflow, period_name, run_number, pass_name):

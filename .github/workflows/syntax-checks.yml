@@ -145,6 +145,9 @@ jobs:
       - name: Run the MC/bin test suite
         run: python3 -m unittest discover -s MC/bin/tests -p 'test_*.py'
 
+      - name: Run the MC/analysis_testing test suite
+        run: python3 -m unittest discover -s MC/analysis_testing/tests -p 'test_*.py'
+
   bash-harnesses:
     name: Test-harness unit tests
     runs-on: ubuntu-latest

@@ -2376,7 +2376,8 @@ if not args.make_evtpool:
 
    if includeAnalysis:
       # include analyses and potentially final QC upload tasks
-      add_analysis_tasks(workflow["stages"], needs=[AOD_merge_task["name"]], is_mc=True, collision_system=COLTYPE)
+      # in 2-tag mode the AOD has the older data model: add converters for it when the analysis runs
+      add_analysis_tasks(workflow["stages"], needs=[AOD_merge_task["name"]], is_mc=True, collision_system=COLTYPE, autoset_converters=async_envfile is not None)
       if QUALITYCONTROL_ROOT:
          add_analysis_qc_upload_tasks(workflow["stages"], args.productionTag, args.run, "passMC")
       # analysis always uses the O2Physics of the MC tag, also in 2-tag mode
