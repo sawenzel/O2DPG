@@ -88,6 +88,12 @@ TOPWORKDIR=""
         else
           sed -i "/%{O2DPG_CUSTOM_REPO}/d" "$OUTPUT_FILE_FINAL"
         fi
+        # and optionally a branch of it
+        if [ "${O2DPG_CUSTOM_BRANCH}" ]; then
+          sed -i "s|%{O2DPG_CUSTOM_BRANCH}|${O2DPG_CUSTOM_BRANCH}|g" "$OUTPUT_FILE_FINAL"
+        else
+          sed -i "/%{O2DPG_CUSTOM_BRANCH}/d" "$OUTPUT_FILE_FINAL"
+        fi
 
         TOPWORKDIR=2tag_release_testing_${BUILD_TAG:-${SOFTWARETAG_SIM}}
 

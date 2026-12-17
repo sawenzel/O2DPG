@@ -56,11 +56,12 @@ export CYCLE=0
 export ALIEN_JDL_ANCHOR_SIM_OPTIONS="%{SIM_OPTIONS}"
 
 export O2DPG_CUSTOM_REPO="%{O2DPG_CUSTOM_REPO}"
+export O2DPG_CUSTOM_BRANCH="%{O2DPG_CUSTOM_BRANCH}"
 
 # we allow the possibility to use a special O2DPG version
 if [ "${O2DPG_CUSTOM_REPO}" ]; then
-  echo "Checking out custom O2DPG repo ${O2DPG_CUSTOM_REPO}"
-  git clone "${O2DPG_CUSTOM_REPO}" O2DPG
+  echo "Checking out custom O2DPG repo ${O2DPG_CUSTOM_REPO} ${O2DPG_CUSTOM_BRANCH}"
+  git clone ${O2DPG_CUSTOM_BRANCH:+--branch ${O2DPG_CUSTOM_BRANCH}} "${O2DPG_CUSTOM_REPO}" O2DPG
   export O2DPG_ROOT=${PWD}/O2DPG
   export ALIEN_JDL_O2DPG_OVERWRITE=${PWD}/O2DPG
 else
