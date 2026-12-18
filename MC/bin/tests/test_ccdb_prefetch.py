@@ -228,6 +228,13 @@ class TestWorkflowEntries(unittest.TestCase):
     self.assertEqual(paths["TPC/Config/RunInfoV2"]["pin"], "anchor")
     self.assertNotIn("TPC/Config/RunInfoV2", {e["path"] for e in pf.workflow_entries(RUN, with_tpc=False)})
 
+  def test_ctp_objects_fetched_for_the_run(self):
+    data = pf.add_workflow_entries({"objects": [{"path": "CTP/Config/Config", "pin": "auto", "consumers": ["aod"]}]},
+                                   pf.workflow_entries(RUN, with_tpc=False))
+    plan = {e["path"]: e for e in pf.make_plan(data, RUN, set(), {}, ANCHOR, MC, [], now=NOW)}
+    for path in ("CTP/Config/Config", "CTP/Calib/Scalers"):
+      self.assertEqual((plan[path]["metadata"], plan[path]["pin"]), ({"runNumber": str(RUN)}, "anchor"))
+
   def test_remapped_mc_time_gain_is_unpinned_from_the_remap_host(self):
     self.assertNotIn("TPC/Calib/TimeGain", {e["path"] for e in pf.workflow_entries(RUN, with_tpc=True)})
     entries = pf.workflow_entries(RUN, with_tpc=True, tpc_mc_time_gain_remap=True)

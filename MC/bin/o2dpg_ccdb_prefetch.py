@@ -162,6 +162,11 @@ def workflow_entries(run, with_tpc, tpc_mc_time_gain_remap=False):
   # RCT/Info/RunInformation carries its content in headers, read at the run number (getRunDuration)
   entries = [{"path": "RCT/Info/RunInformation", "pin": "anchor", "time": int(run), "headers": True,
               "consumers": ["header reads"], "source": "workflow"}]
+  # the CTP configuration and scalers of the job's run: at a time near a run boundary, the newest object can be
+  # that of the next run, which only the run number tells apart
+  for path in ("CTP/Config/Config", "CTP/Calib/Scalers"):
+    entries.append({"path": f"{path}/runNumber={run}", "pin": "anchor", "consumers": ["readers by run number"],
+                    "source": "workflow"})
   if with_tpc:
     entries.append({"path": "TPC/Config/RunInfoV2", "pin": "anchor", "host": FIXED_HOST, "consumers": ["tpcdigi"],
                     "source": "workflow"})
